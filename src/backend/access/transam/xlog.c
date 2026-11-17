@@ -1043,6 +1043,10 @@ XLogInsertRecord(XLogRecData *rdata,
 		{
 			appendStringInfoString(&buf, "error decoding record: out of memory while allocating a WAL reading processor");
 		}
+		else if (record->xl_info & XLR_ENCRYPTED)
+		{
+			appendStringInfoString(&buf, " - encrypted");
+		}
 		else if (!DecodeXLogRecord(debug_reader,
 								   decoded,
 								   record,
