@@ -468,7 +468,9 @@ void
 XLogSetRecordFlags(uint8 flags)
 {
 	Assert(begininsert_called);
-	curinsert_flags |= flags;
+	/* XLOG_ENCRYPT_BODY is set by XLogInsert alone */
+	Assert((flags & XLOG_ENCRYPT_BODY) == 0);
+	curinsert_flags |= flags & ~XLOG_ENCRYPT_BODY;
 }
 
 /*
@@ -555,9 +557,12 @@ XLogInsert(RmgrId rmid, uint8 info)
 
 	/*
 	 * Only when a hook is registered and it says so. Asked once, a retry
-	 * below must not come to another answer.
+	 * below must not come to another answer. The hook is not asked about an
+	 * XLOG_SWITCH: the space reserved for that record does not depend on
+	 * its length, so it cannot grow.
 	 */
-	if (percona_xlog_record_crypt != NULL)
+	if (percona_xlog_record_crypt != NULL &&
+		!(rmid == RM_XLOG_ID && info == XLOG_SWITCH))
 		encrypt = percona_xlog_record_crypt->wants_encryption(rmid, info);
 
 	do

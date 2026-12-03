@@ -52,6 +52,8 @@ static bool test_enabled = true;
 static bool test_fail_decrypt = false;
 static int	test_fail_decrypt_rmgr = -1;
 static int	test_late_key_rmgr = -1;
+static int	test_garble_decrypt_rmgr = -1;
+static bool test_no_encrypt_end = false;
 static bool test_xlog_rmgr_plaintext = false;
 static int	test_plaintext_relfilenode = 0;
 static char *test_key_text = NULL;	/* 16 hex digits */
@@ -81,6 +83,9 @@ static uint32 enc_suffix_len;
 /* what the last successful decrypt saw, for describe_last */
 static uint32 test_last_overhead = 0;
 static uint32 test_last_counter = 0;
+
+/* why the last decrypt failed, for decrypt_error */
+static const char *test_decrypt_error_msg = NULL;
 
 static void
 test_process_init(void)
@@ -265,6 +270,7 @@ test_decrypt(const XLogRecord *hdr, const char *body, size_t len, char *out,
 		elog(ERROR, "test_xlog_crypt: decrypt called with a header that breaks the contract");
 	if (out != body && out < body + len && body < out + len)
 		elog(ERROR, "test_xlog_crypt: decrypt called with partially overlapping buffers");
+	test_decrypt_error_msg = "test_xlog_crypt: malformed record body";
 	if (len < 1)
 		return false;
 	overhead = (uint8) body[0] & TEST_PREFIX_LEN_MASK;
@@ -293,6 +299,7 @@ test_decrypt(const XLogRecord *hdr, const char *body, size_t len, char *out,
 		memset(out + clen, 0xA5, overhead + suffix_len);
 	if (check_sum && sum != expected_sum)
 		return false;
+	test_decrypt_error_msg = "test_xlog_crypt: told to fail";
 	if (test_fail_decrypt)
 		return false;
 	if (test_fail_decrypt_rmgr == hdr->xl_rmid)
@@ -304,14 +311,25 @@ test_decrypt(const XLogRecord *hdr, const char *body, size_t len, char *out,
 		{
 			elog(LOG, "test_xlog_crypt: no key yet for record of length %u",
 				 hdr->xl_tot_len);
+			test_decrypt_error_msg = NULL;
 			return false;
 		}
 		elog(LOG, "test_xlog_crypt: key found for record of length %u",
 			 hdr->xl_tot_len);
 	}
+	/* as if the wrong key was used: not a record, but reported as one */
+	if (test_garble_decrypt_rmgr == hdr->xl_rmid)
+		memset(out, 0x7F, clen);
 	test_last_overhead = (uint32) overhead;
 	test_last_counter = counter;
+	test_decrypt_error_msg = NULL;
 	return true;
+}
+
+static const char *
+test_decrypt_error(void)
+{
+	return test_decrypt_error_msg;
 }
 
 /*
@@ -341,6 +359,7 @@ static PerconaXLogRecordCrypt test_crypt = {
 	.encrypt_update = test_encrypt_update,
 	.encrypt_end = test_encrypt_end,
 	.decrypt = test_decrypt,
+	.decrypt_error = test_decrypt_error,
 	.describe_last = test_describe_last,
 };
 
@@ -400,6 +419,20 @@ _PG_init(void)
 							-1, -1, RM_MAX_ID,
 							PGC_SIGHUP, 0,
 							NULL, NULL, NULL);
+	DefineCustomIntVariable("test_xlog_crypt.garble_decrypt_rmgr",
+							"Make decrypt return garbage for records of this rmgr.",
+							NULL,
+							&test_garble_decrypt_rmgr,
+							-1, -1, RM_MAX_ID,
+							PGC_SIGHUP, 0,
+							NULL, NULL, NULL);
+	DefineCustomBoolVariable("test_xlog_crypt.no_encrypt_end",
+							 "Register without encrypt_end, whatever the suffix is.",
+							 NULL,
+							 &test_no_encrypt_end,
+							 false,
+							 PGC_POSTMASTER, 0,
+							 NULL, NULL, NULL);
 	DefineCustomBoolVariable("test_xlog_crypt.xlog_rmgr_plaintext",
 							 "Leave RM_XLOG_ID records plaintext.",
 							 NULL,
@@ -422,6 +455,10 @@ _PG_init(void)
 							   PGC_POSTMASTER, 0,
 							   NULL, NULL, NULL);
 	MarkGUCPrefixReserved("test_xlog_crypt");
+
+	/* a hook core has to refuse */
+	if (test_no_encrypt_end)
+		test_crypt.encrypt_end = NULL;
 
 	/* tight bounds, so that core is caught asking for or allowing more */
 	test_crypt.max_prefix_len = test_overhead;

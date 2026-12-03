@@ -77,6 +77,9 @@ typedef struct PerconaXLogRecordCrypt
 	 * the record, and with them the relations it changes, are available
 	 * through XLogInsertGetBlockTag(). That is true for the encrypt
 	 * callbacks as well.
+	 *
+	 * Not asked for an XLOG_SWITCH, which is never encrypted. A record
+	 * without a body is not encrypted either, whatever the answer.
 	 */
 	bool		(*wants_encryption) (RmgrId rmid, uint8 info);
 
@@ -123,7 +126,8 @@ typedef struct PerconaXLogRecordCrypt
 	 * set *plain_len. Returns false if the body cannot be decrypted. hdr is
 	 * the on-disk header, XLR_ENCRYPTED still set. len may be anything a
 	 * CRC-valid record carries, so the hook must reject a body shorter than
-	 * its own prefix and suffix instead of reading past it.
+	 * its own prefix and suffix instead of reading past it. If the result
+	 * cannot be decoded as a record, that counts as a failure too.
 	 *
 	 * out either equals body exactly (a record assembled from several pages
 	 * is decrypted in place) or does not overlap it at all (a single-page
@@ -150,6 +154,13 @@ typedef struct PerconaXLogRecordCrypt
 	 */
 	bool		(*decrypt) (const XLogRecord *hdr, const char *body,
 							size_t len, char *out, size_t *plain_len);
+
+	/*
+	 * Why the last decrypt in this process returned false: a short message
+	 * that is added to the error reported for the record, for example the
+	 * key that is missing. NULL for nothing to add. May be NULL.
+	 */
+	const char *(*decrypt_error) (void);
 
 	/*
 	 * Describe the last record this process decrypted, for pg_waldump and
