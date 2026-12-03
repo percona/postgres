@@ -3329,6 +3329,9 @@ X509_NAME_ENTRY
 X509_STORE
 X509_STORE_CTX
 XLTW_Oper
+XLogCopyCrypt
+XLogCopyMode
+XLogCopyState
 XLogCtlData
 XLogCtlInsert
 XLogDumpConfig

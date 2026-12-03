@@ -705,6 +705,7 @@ XLogDecryptRecord(XLogReaderState *state, XLogRecord **recordp,
 #endif
 	}
 
+	/* a plain record now: header and plaintext, nothing the hook added */
 	record->xl_tot_len = (uint32) (SizeOfXLogRecord + plain_len);
 	record->xl_info &= ~XLR_ENCRYPTED;
 	*recordp = record;

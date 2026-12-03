@@ -1405,7 +1405,6 @@ CopyXLogRecordToWAL(int write_len, bool isLogSwitch, XLogRecData *rdata,
 	XLogCopyState st;
 	char	   *currpos;
 	int			freespace;
-	int			written;
 	XLogRecPtr	CurrPos;
 
 	/*
@@ -1428,6 +1427,10 @@ CopyXLogRecordToWAL(int write_len, bool isLogSwitch, XLogRecData *rdata,
 	/* Copy record data */
 	if (likely(crypt == NULL || !crypt->encrypt))
 	{
+		/*
+		 * The path to keep fast: everything but records that are encrypted
+		 * while they are copied.
+		 */
 		while (rdata != NULL)
 		{
 			CopyXLogDataToWAL(&st, rdata->data, rdata->len, XLCOPY_PLAIN);
@@ -1466,9 +1469,8 @@ CopyXLogRecordToWAL(int write_len, bool isLogSwitch, XLogRecData *rdata,
 	}
 	currpos = st.currpos;
 	freespace = st.freespace;
-	written = st.written;
 	CurrPos = st.CurrPos;
-	Assert(written == write_len);
+	Assert(st.written == write_len);
 
 	/*
 	 * If this was an xlog-switch, it's not enough to write the switch record,

@@ -68,11 +68,14 @@ if ($ret)
 }
 
 # Without a target recovery gets to the record and fails there. It must not
-# take the record for the end of WAL.
+# take the record for the end of WAL. No connections during recovery, or
+# pg_ctl could see the server up before replay gets to the record.
 my $stuck = PostgreSQL::Test::Cluster->new('stuck');
 $stuck->init_from_backup($primary, 'base', has_restoring => 1, standby => 0);
 $stuck->append_conf('postgresql.conf',
-	"test_xlog_crypt.fail_decrypt_rmgr = $rmid\n" . "archive_mode = off\n");
+	"test_xlog_crypt.fail_decrypt_rmgr = $rmid\n"
+	  . "archive_mode = off\n"
+	  . "hot_standby = off\n");
 $ret = $stuck->start(fail_ok => 1);
 is($ret, 0, 'recovery fails at the undecryptable record');
 ok($stuck->log_contains('could not decrypt WAL record at'),

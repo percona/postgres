@@ -127,7 +127,10 @@ typedef struct PerconaXLogRecordCrypt
 	 * the on-disk header, XLR_ENCRYPTED still set. len may be anything a
 	 * CRC-valid record carries, so the hook must reject a body shorter than
 	 * its own prefix and suffix instead of reading past it. If the result
-	 * cannot be decoded as a record, that counts as a failure too.
+	 * cannot be decoded as a record, that counts as a failure too. That is
+	 * all the reader can do about a wrong result: one that decodes is
+	 * replayed. Only the hook can notice that it has the wrong key or that
+	 * the body was changed, and it needs an authenticated cipher for that.
 	 *
 	 * out either equals body exactly (a record assembled from several pages
 	 * is decrypted in place) or does not overlap it at all (a single-page
