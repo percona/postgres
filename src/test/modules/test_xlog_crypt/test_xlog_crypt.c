@@ -80,6 +80,10 @@ static size_t enc_done;
 static uint32 enc_sum;
 static uint32 enc_suffix_len;
 
+/* what the last successful decrypt saw, for describe_last */
+static uint32 test_last_overhead = 0;
+static uint32 test_last_counter = 0;
+
 /* why the last decrypt failed, for decrypt_error */
 static const char *test_decrypt_error_msg = NULL;
 
@@ -316,6 +320,8 @@ test_decrypt(const XLogRecord *hdr, const char *body, size_t len, char *out,
 	/* as if the wrong key was used: not a record, but reported as one */
 	if (test_garble_decrypt_rmgr == hdr->xl_rmid)
 		memset(out, 0x7F, clen);
+	test_last_overhead = (uint32) overhead;
+	test_last_counter = counter;
 	test_decrypt_error_msg = NULL;
 	return true;
 }
@@ -324,6 +330,24 @@ static const char *
 test_decrypt_error(void)
 {
 	return test_decrypt_error_msg;
+}
+
+/*
+ * Nothing registers the toy in a frontend program, so pg_waldump never
+ * calls this; compile-only coverage of the callback.
+ */
+static size_t
+test_describe_last(char *buf, size_t bufsz)
+{
+	int			n;
+
+	if (bufsz == 0)
+		return 0;
+	n = snprintf(buf, bufsz, "overhead=%u counter=%u",
+				 test_last_overhead, test_last_counter);
+	if (n < 0)
+		return 0;
+	return Min((size_t) n, bufsz - 1);
 }
 
 static PerconaXLogRecordCrypt test_crypt = {
@@ -336,6 +360,7 @@ static PerconaXLogRecordCrypt test_crypt = {
 	.encrypt_end = test_encrypt_end,
 	.decrypt = test_decrypt,
 	.decrypt_error = test_decrypt_error,
+	.describe_last = test_describe_last,
 };
 
 void

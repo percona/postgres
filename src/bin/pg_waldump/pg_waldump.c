@@ -581,6 +581,15 @@ XLogDumpDisplayRecord(XLogDumpConfig *config, XLogReaderState *record)
 	desc->rm_desc(&s, record);
 	printf("%s", s.data);
 
+	if (XLogRecWasEncrypted(record) && percona_xlog_record_crypt != NULL &&
+		percona_xlog_record_crypt->describe_last != NULL)
+	{
+		char		descbuf[128];
+
+		if (percona_xlog_record_crypt->describe_last(descbuf, sizeof(descbuf)) > 0)
+			printf(" enc: %s", descbuf);
+	}
+
 	resetStringInfo(&s);
 	XLogRecGetBlockRefInfo(record, true, config->bkp_details, &s, NULL);
 	printf("%s", s.data);

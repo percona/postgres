@@ -167,6 +167,17 @@ typedef struct PerconaXLogRecordCrypt
 	 * failure is not reported for a later one.
 	 */
 	const char *(*decrypt_error) (void);
+
+	/*
+	 * Describe the last record this process decrypted, for pg_waldump and
+	 * similar tools: a short string such as a key identifier, written to
+	 * buf (bufsz bytes, NUL-terminated). Returns the length written, 0 for
+	 * nothing to say. May be NULL. Only meaningful right after a successful
+	 * decrypt in the same process. Readers that decode ahead of consumption
+	 * (the recovery prefetcher) cannot rely on "last"; pg_waldump decodes
+	 * one record at a time.
+	 */
+	size_t		(*describe_last) (char *buf, size_t bufsz);
 } PerconaXLogRecordCrypt;
 
 /*

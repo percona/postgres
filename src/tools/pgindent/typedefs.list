@@ -3348,6 +3348,7 @@ XLogPrefetcher
 XLogPrefetcherFilter
 XLogReaderRoutine
 XLogReaderState
+XLogRecCrypt
 XLogRecData
 XLogRecPtr
 XLogRecStats

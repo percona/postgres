@@ -651,7 +651,7 @@ XLogDecryptRecord(XLogReaderState *state, XLogRecord **recordp,
 						LSN_FORMAT_ARGS(RecPtr)),
 				 errhint("Add the extension that encrypted the WAL to \"shared_preload_libraries\".")));
 #else
-		state->decode_opaque = true;
+		state->decode_crypt = XLREC_OPAQUE;
 		return XLREAD_SUCCESS;
 #endif
 	}
@@ -711,6 +711,7 @@ XLogDecryptRecord(XLogReaderState *state, XLogRecord **recordp,
 	record->xl_tot_len = (uint32) (SizeOfXLogRecord + plain_len);
 	record->xl_info &= ~XLR_ENCRYPTED;
 	*recordp = record;
+	state->decode_crypt = XLREC_DECRYPTED;
 	return XLREAD_SUCCESS;
 }
 
@@ -1095,7 +1096,7 @@ restart:
 
 		state->DecodeRecPtr = RecPtr;
 		state->NextRecPtr = nextRecPtr;
-		decrypted = !state->decode_opaque;
+		decrypted = state->decode_crypt == XLREC_DECRYPTED;
 	}
 
 	/*
@@ -1913,7 +1914,7 @@ ResetDecoder(XLogReaderState *state)
 	 * Clear the flags XLogDecryptRecord leaves for DecodeXLogRecord, the
 	 * record they were set for is not going to be decoded.
 	 */
-	state->decode_opaque = false;
+	state->decode_crypt = XLREC_PLAIN;
 }
 
 /*
@@ -1992,9 +1993,9 @@ DecodeXLogRecord(XLogReaderState *state,
 	decoded->main_data = NULL;
 	decoded->main_data_len = 0;
 	decoded->max_block_id = -1;
-	decoded->opaque_encrypted = state->decode_opaque;
-	state->decode_opaque = false;
-	if (decoded->opaque_encrypted)
+	decoded->crypt = state->decode_crypt;
+	state->decode_crypt = XLREC_PLAIN;
+	if (decoded->crypt == XLREC_OPAQUE)
 	{
 		/* No body to decode; the caller gets the header only. */
 		decoded->size = MAXALIGN(offsetof(DecodedXLogRecord, blocks[0]));
