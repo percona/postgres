@@ -33,6 +33,7 @@
 
 #include <unistd.h>
 
+#include "access/percona_xlog_crypt.h"
 #include "libpq/libpq-be.h"
 #include "miscadmin.h"
 #include "postmaster/autovacuum.h"
@@ -268,6 +269,10 @@ postmaster_child_launch(BackendType child_type, int child_slot,
 			dsm_detach_all();
 			PGSharedMemoryDetach();
 		}
+
+		/* Let the WAL encryption hook set up its per-process state. */
+		if (child_process_kinds[child_type].shmem_attach)
+			PerconaXLogRecordCryptProcessInit();
 
 		/*
 		 * Enter the Main function with TopMemoryContext.  The startup data is

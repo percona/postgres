@@ -148,6 +148,14 @@ typedef struct
 	uint16		data_bufsz;
 } DecodedBkpBlock;
 
+/* What happened to the body of a record when it was read */
+typedef enum XLogRecCrypt
+{
+	XLREC_PLAIN,				/* not encrypted */
+	XLREC_DECRYPTED,			/* decrypted by the WAL encryption hook */
+	XLREC_OPAQUE,				/* not decrypted, only the header is valid */
+} XLogRecCrypt;
+
 /*
  * The decoded contents of a record.  This occupies a contiguous region of
  * memory, with main_data and blocks[n].data pointing to memory after the
@@ -158,6 +166,7 @@ typedef struct DecodedXLogRecord
 	/* Private member used for resource management. */
 	size_t		size;			/* total size of decoded record */
 	bool		oversized;		/* outside the regular decode buffer? */
+	XLogRecCrypt crypt;
 	struct DecodedXLogRecord *next; /* decoded record queue link */
 
 	/* Public members. */
@@ -316,6 +325,13 @@ struct XLogReaderState
 	 * data.
 	 */
 	bool		nonblocking;
+
+	/*
+	 * Set by XLogDecryptRecord, consumed by the next DecodeXLogRecord, which
+	 * copies it into the decoded record and, for XLREC_OPAQUE, leaves the
+	 * body undecoded.
+	 */
+	XLogRecCrypt decode_crypt;
 };
 
 /*
@@ -416,6 +432,8 @@ extern bool DecodeXLogRecord(XLogReaderState *state,
 #define XLogRecGetDataLen(decoder) ((decoder)->record->main_data_len)
 #define XLogRecHasAnyBlockRefs(decoder) ((decoder)->record->max_block_id >= 0)
 #define XLogRecMaxBlockId(decoder) ((decoder)->record->max_block_id)
+#define XLogRecIsOpaqueEncrypted(decoder) ((decoder)->record->crypt == XLREC_OPAQUE)
+#define XLogRecWasEncrypted(decoder) ((decoder)->record->crypt == XLREC_DECRYPTED)
 #define XLogRecGetBlock(decoder, i) (&(decoder)->record->blocks[(i)])
 #define XLogRecHasBlockRef(decoder, block_id)			\
 	(((decoder)->record->max_block_id >= (block_id)) &&	\
